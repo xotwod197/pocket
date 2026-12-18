@@ -41,7 +41,9 @@ function scan(scope) {
     boxes.push({ r: el.getBoundingClientRect(), el, kind: "ctl" });
   });
   // only the part you can actually see counts (rows scrolled away inside a sheet are hidden by it)
-  const clipOf = (el) => { const sc = el.closest(".sbody, .hscroll, .chips"); return sc ? sc.getBoundingClientRect() : null; };
+  // (scrolling boxes can be nested, e.g. the emoji list inside a sheet: intersect all of them)
+  const clipOf = (el) => { let c = null; for (let sc = el.parentElement && el.parentElement.closest(".sbody, .hscroll, .chips, .ebox"); sc; sc = sc.parentElement && sc.parentElement.closest(".sbody, .hscroll, .chips, .ebox")) {
+    const r = sc.getBoundingClientRect(); c = c ? { left: Math.max(c.left, r.left), right: Math.min(c.right, r.right), top: Math.max(c.top, r.top), bottom: Math.min(c.bottom, r.bottom) } : { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; } return c; };
   for (const b of boxes) { const c = clipOf(b.el); if (c) { const r = b.r; const nr = { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) }; b.r = nr; b.gone = nr.right - nr.left < 2 || nr.bottom - nr.top < 2; } }
   for (let i = boxes.length - 1; i >= 0; i--) if (boxes[i].gone || boxes[i].el.closest(".amtwrap > span")) boxes.splice(i, 1);
   // 2) overlaps between unrelated boxes
@@ -128,6 +130,7 @@ async function run(devName, scheme) {
   await check("home");
   await tap('.tb[data-v="calendar"]'); await check("calendar");
   await tap('.tb[data-v="activity"]'); await check("activity");
+  await tap('[data-act="actSeg"][data-v="summary"]'); await check("summary");
   await tap('[data-act="actSeg"][data-v="insights"]'); await check("insights");
   await tap('.tb[data-v="plan"]');
   for (const s of ["budgets", "bills", "goals", "debts", "pay"]) { await tap(`[data-act="planSeg"][data-v="${s}"]`); await check("plan-" + s); }
@@ -143,7 +146,8 @@ async function run(devName, scheme) {
   await tap('[data-act="editRule"]'); await check("sheet-new-bill", "sheet"); await closeSheet();
   await tap('[data-act="planSeg"][data-v="goals"]'); await tap('[data-act="editGoal"]'); await check("sheet-goal", "sheet"); await closeSheet();
   await tap('[data-act="planSeg"][data-v="debts"]'); await tap('[data-act="editDebt"]'); await check("sheet-debt", "sheet"); await closeSheet();
-  await tap('[data-act="planSeg"][data-v="pay"]'); await tap('[data-act="editJob"]'); await check("sheet-job", "sheet"); await closeSheet();
+  await tap('[data-act="planSeg"][data-v="pay"]'); await tap('[data-act="editJob"]'); await check("sheet-job", "sheet");
+  await p.selectOption("#fFreq", "semimonthly"); await tap('[data-act="stubToggle"]'); await check("sheet-job-stub", "sheet"); await closeSheet();
   await tap('[data-act="planSeg"][data-v="budgets"]'); await tap('[data-act="editBudgets"]'); await check("sheet-budgets", "sheet"); await closeSheet();
   await tap('.tb[data-v="home"]'); await tap('.avatar[data-act="tab"]');
   await tap('[data-act="editAccount"][data-id]'); await check("sheet-account", "sheet"); await closeSheet();

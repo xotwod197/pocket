@@ -197,3 +197,95 @@ test("each check is worked out from the weekdays in its window", () => {
   const ov = { ...WCM, overrides: { "2027-03-15": { amount: 1400 } } };
   assert.equal(F.expandRule(ov, "2027-03-15", "2027-03-15", WCM_HOL)[0].amount, 1400);        // a one-time change still wins
 });
+
+/* ---------- Dec 2026: holidays for any year, Safe to spend paydays, real pay stub check, month report ---------- */
+test("federal holidays are worked out for any year (matches the old fixed 2026–2027 list)", () => {
+  const old = ["2026-01-01","2026-01-19","2026-02-16","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-10-12","2026-11-11","2026-11-26","2026-12-25",
+    "2027-01-01","2027-01-18","2027-02-15","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-10-11","2027-11-11","2027-11-25","2027-12-24","2027-12-31"];
+  const got = [2026, 2027].flatMap((y) => F.holidaysInYear(y).map((h) => h.date));
+  assert.deepEqual(got, old);
+  // years the old list never had
+  const y30 = Object.fromEntries(F.holidaysInYear(2030).map((h) => [h.key, h.date]));
+  assert.equal(y30.thanksgiving, "2030-11-28"); assert.equal(y30.memorial, "2030-05-27"); assert.equal(y30.christmas, "2030-12-25");
+  assert.equal(F.holidayDate("blackfriday", 2026), "2026-11-27");
+  assert.equal(F.holidayDate("christmaseve", 2027), "2027-12-24"); assert.equal(F.holidayDate("christmaseve", 2028), null); // Sunday
+});
+test("holiday settings: federal by default, a chosen list, none, plus extra dates", () => {
+  assert.ok(F.holidaySet({ settings: {} }).has("2031-01-01"));                         // never set → federal holidays
+  assert.equal(F.holidaySet({ settings: { holidayRules: [] } }).size, 0);                // turned all off
+  const s = F.holidaySet({ settings: { holidayRules: ["thanksgiving", "blackfriday"], holidays: ["2026-08-03"] } });
+  assert.ok(s.has("2026-11-26") && s.has("2026-11-27") && s.has("2026-08-03") && !s.has("2026-12-25"));
+  assert.equal(F.holidayName({ settings: {} }, "2027-07-05"), "Independence Day");
+  // a payday that lands on Presidents' Day 2029 (Mon Feb 19) moves to Fri Feb 16 with no setup at all
+  const st = { settings: {}, accounts: [{ id: "a", startingBalance: 0 }], transactions: [],
+    rules: [{ id: "p", type: "income", kind: "paycheck", amount: 100, accountId: "a", freq: "monthly", monthDay: 19, shift: "before", startDate: "2029-01-01" }] };
+  assert.deepEqual(F.buildItems(st, "2029-02-01", "2029-02-28").map((i) => i.date), ["2029-02-16"]);
+});
+test("safe to spend: a refund or side income is not payday", () => {
+  const state = {
+    accounts: [{ id: "b", startingBalance: 1000, type: "checking" }], settings: {},
+    transactions: [{ id: "r", date: "2026-12-19", type: "income", amount: 20, categoryId: "refund", accountId: "b", label: "Refund" }],
+    rules: [
+      { id: "pay", type: "income", kind: "paycheck", categoryId: "income", amount: 1400, accountId: "b", freq: "semimonthly", monthDays: [15, 31], shift: "before", startDate: "2026-12-01" },
+      { id: "side", type: "income", kind: "other", categoryId: "side", amount: 60, accountId: "b", freq: "weekly", weekday: 1, startDate: "2026-12-01" },
+      { id: "rent", type: "expense", amount: 700, accountId: "b", freq: "monthly", monthDay: 28, startDate: "2026-12-01" }
+    ]
+  };
+  const r = F.safeToSpend(state, "2026-12-18");
+  assert.equal(r.payday, "2026-12-31");            // the old logic picked the $20 refund tomorrow
+  near(r.paydayAmount, 1400);
+  near(r.upcoming, 700, "rent on the 28th is before payday");
+  near(r.safe, 1000 + 1400 + 60 * 2 - 700, "Dec 15 check + Dec 7/14 side income are in the balance; Dec 21/28 side income isn't counted ahead");
+  // a paycheck typed in by hand (Paycheck category) also counts as payday
+  const manual = { ...state, rules: [state.rules[2]], transactions: [...state.transactions, { id: "m", date: "2026-12-24", type: "income", amount: 500, categoryId: "income", accountId: "b" }] };
+  assert.equal(F.safeToSpend(manual, "2026-12-18").payday, "2026-12-24");
+});
+test("a real pay stub: 88 h per check, exact take-home from the stub's tax %", () => {
+  // 15th pays the 26th–10th, last day pays the 11th–25th; holidays (incl. day after Thanksgiving) paid at 8 h.
+  // Same shape as a real WCM stub (88 h → before-tax and take-home amounts), with example numbers (this repo is public).
+  const tax = F.taxFromStub(1760, 1400);
+  assert.equal(tax, 20.4545);
+  const job = { id: "wcm", type: "income", kind: "paycheck", categoryId: "income", freq: "semimonthly", monthDays: [15, 31], shift: "before", startDate: "2026-11-01", amount: 1400, accountId: "a",
+    meta: { payType: "hourly", hourly: 20, hours: 40, tax, periodEnds: [10, 25], paidHolidays: true } };
+  const hol = F.holidaySet({ settings: { holidayRules: [...F.FEDERAL_HOLIDAYS, "blackfriday"] } });
+  const c = Object.fromEntries(F.expandRule(job, "2026-11-01", "2026-12-31", hol).map((o) => [o.date, o]));
+  // Nov 30 pays Nov 11–25, Dec 15 pays Nov 26–Dec 10 (Thanksgiving + day after paid): 11 weekdays each
+  assert.deepEqual([c["2026-11-30"].payFrom, c["2026-11-30"].payTo, c["2026-11-30"].payHours, c["2026-11-30"].payGross, c["2026-11-30"].amount], ["2026-11-11", "2026-11-25", 88, 1760, 1400]);
+  assert.deepEqual([c["2026-12-15"].payFrom, c["2026-12-15"].payTo, c["2026-12-15"].payHours, c["2026-12-15"].payGross, c["2026-12-15"].amount], ["2026-11-26", "2026-12-10", 88, 1760, 1400]);
+  assert.equal(c["2026-12-31"].payHours, 88); // Dec 11–25: 11 weekdays, Christmas paid
+  assert.equal(F.taxFromStub(0, 10), null); assert.equal(F.taxFromStub(100, 120), null);
+});
+test("month report keeps what's done separate from what's still scheduled", () => {
+  const state = {
+    accounts: [{ id: "b", startingBalance: 1000, type: "checking" }, { id: "s", startingBalance: 0, type: "savings" }], settings: { holidayRules: [] },
+    categories: [{ id: "food", name: "Food", budget: 200, kind: "expense" }],
+    transactions: [
+      { id: "1", date: "2026-12-03", type: "expense", amount: 40, categoryId: "food", accountId: "b", label: "Tacos" },
+      { id: "2", date: "2026-12-10", type: "expense", amount: 60, categoryId: "food", accountId: "b", label: "Tacos" },
+      { id: "3", date: "2026-12-12", type: "transfer", amount: 100, accountId: "b", toAccountId: "s" },
+      { id: "4", date: "2026-11-05", type: "expense", amount: 80, categoryId: "food", accountId: "b" }],
+    rules: [{ id: "pay", type: "income", kind: "paycheck", categoryId: "income", amount: 1500, accountId: "b", freq: "semimonthly", monthDays: [15, 31], shift: "before", startDate: "2026-12-01" },
+            { id: "rent", type: "expense", amount: 700, categoryId: "rent", accountId: "b", freq: "monthly", monthDay: 28, startDate: "2026-12-01" }]
+  };
+  const r = F.monthReport(state, 2026, 12, "2026-12-18");
+  assert.equal(r.status, "current");
+  near(r.sofar.income, 1500); near(r.ahead.income, 1500); near(r.sofar.expense, 100); near(r.ahead.expense, 700);
+  near(r.income, 3000); near(r.expense, 800); near(r.toSavings, 100);
+  assert.equal(r.paychecks.length, 2); assert.equal(r.bills.length, 1);
+  assert.equal(r.top[0].amount, 700); assert.deepEqual(r.top[1], { label: "Tacos", n: 2, amount: 100, categoryId: "food" });
+  near(r.prev.expense, 80); assert.equal(r.categories.find((c) => c.id === "food").prev, 80);
+  assert.equal(r.noSpendDays, 16); // 18 days so far, spent on 2 of them
+  near(r.spending.start, 920); near(r.spending.end, 920 - 100 - 100 + 3000 - 700);
+  assert.equal(F.monthReport(state, 2026, 11, "2026-12-18").status, "past");
+});
+test("adding a job that started in the past can be kept from changing today's balance", () => {
+  const before = { accounts: [{ id: "b", startingBalance: 1200, type: "checking" }], transactions: [], rules: [], settings: {} };
+  const job = { id: "j", type: "income", kind: "paycheck", categoryId: "income", amount: 1500, accountId: "b", freq: "semimonthly", monthDays: [15, 31], shift: "before", startDate: "2026-11-01" };
+  const after = { ...before, rules: [job] };
+  const shift = F.balanceShift(before, after, "2026-12-18");
+  near(shift.b, 1500 * 3, "Nov 13, Nov 30, Dec 15 would have been added on top of the typed balance");
+  const fixed = { ...after, accounts: [{ ...before.accounts[0], startingBalance: 1200 - shift.b }] };
+  near(F.balanceAsOf(fixed, new Set(["b"]), "2026-12-18"), 1200, "today unchanged");
+  near(F.balanceAsOf(fixed, new Set(["b"]), "2026-12-31"), 2700, "future paydays still add up");
+  assert.deepEqual(F.balanceShift(before, { ...before, rules: [{ ...job, startDate: "2027-01-01" }] }, "2026-12-18"), {});
+});

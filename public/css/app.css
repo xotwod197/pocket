@@ -276,7 +276,7 @@ svg text { font-family: inherit; }
   background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 12px; font-size: 14.5px; font-weight: 560; z-index: 200;
   transition: opacity .2s, transform .2s; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); box-shadow: 0 6px 20px rgba(0,0,0,.25); display: flex; gap: 12px; align-items: center; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
-.toast button { background: none; border: none; color: var(--accent-soft); font-weight: 720; font-size: 14.5px; padding: 4px 2px; min-height: 32px; }
+.toast button { background: none; border: none; color: var(--accent-soft); font-weight: 720; font-size: 14.5px; padding: 4px 8px; min-height: 44px; margin: -8px -8px -8px 0; }   /* 44pt tap target without making the pill taller */
 :root[data-theme="dark"] .toast button, .toast button { color: inherit; text-decoration: underline; }
 
 @media (max-width: 360px) {
@@ -300,3 +300,31 @@ body.sheet-open .toast.show { transform: translateX(-50%) translateY(0); }
 .catgrid button.newcat .e { font-size: 22px; font-weight: 300; }
 .catgrid button.newcat:active { background: var(--accent-soft); }
 .sfoot .primary.danger-bg { background: var(--expense); }
+
+/* ---------- Dec 2026: summary screen, tappable tiles, pay-stub helper, emoji picker ---------- */
+button.tile { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.sumtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sumtop .tag { margin: 0; flex: 0 0 auto; }
+.big.exp { color: var(--expense); }
+.sumsplit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.sumsplit > div { background: var(--surface-2); border-radius: 12px; padding: 8px 11px; min-width: 0; }
+.sumsplit .k { display: block; font-size: 12px; color: var(--text-2); }
+.sumsplit b { display: block; font-size: 17px; font-weight: 680; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sumsplit small { display: block; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stubbtn { display: inline-flex; align-items: center; min-height: 44px; border: none; background: none; padding: 0 2px; color: var(--accent); font: inherit; font-size: 14.5px; font-weight: 560; cursor: pointer; }
+.stubbox { background: var(--surface-2); border-radius: 14px; padding: 12px 12px 4px; margin-top: 6px; }
+.ios .stubbox .amtwrap { background: var(--surface); }
+/* emoji picker: any emoji from the keyboard, or pick from a big grouped list */
+.epick .ecur { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.epick .ecur .big1 { width: 56px; height: 56px; flex: 0 0 56px; border-radius: 16px; background: var(--surface-2); display: grid; place-items: center; font-size: 32px; line-height: 1; }
+.epick .ecur input { flex: 1; min-width: 0; font-size: 17px; }
+.epick .egrp { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 10px 4px 6px; }
+.epick .emojis { max-height: none; }
+.epick .ebox { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; background: var(--surface-2); padding: 4px 8px 10px; -webkit-overflow-scrolling: touch; }
+.epick .ebox .emojis button { background: transparent; }
+.epick .ebox .emojis button.on { background: var(--surface); }
+@media (max-width: 360px) {
+  .ios .mini { padding: 7px 8px; }
+  .ios .mini .k { font-size: 11px; }
+  .sumsplit b { font-size: 15.5px; }
+}

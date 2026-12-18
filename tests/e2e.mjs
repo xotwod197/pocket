@@ -211,8 +211,8 @@ const run = async () => {
   ok("new-category box opens", await p.locator("#ncName").isVisible());
   await layoutCheck(p, "new category box");
   await p.fill("#ncName", "Coffee");
-  await act("ncEmoji", '[data-v="☕"]');
-  const emo = await onText('[data-grid="ncEmoji"]');
+  await act("emojiPick", '[data-field="ncEmoji"][data-v="☕"]');
+  const emo = await onText('.epick[data-field="ncEmoji"] .ebox');
   ok("icon pick highlights only that icon", emo.length === 1 && emo[0] === "☕", emo.join(","));
   await act("newCatSave"); await p.waitForTimeout(300);
   const sel = await p.locator('#fCatWrap [data-grid="cat"] button.on').innerText().catch(() => "");
@@ -306,8 +306,12 @@ const run = async () => {
   await tap('.avatar[data-act="tab"]');
   t = await appText();
   ok("settings show accounts + categories", t.includes("Main bank") && t.includes("Categories & budgets"));
-  await act("addUSHolidays"); await p.waitForTimeout(300);
-  ok("US holidays added", (await appText()).includes("23 dates"));
+  ok("federal holidays are on out of the box", (await appText()).includes("11 every year"));
+  await act("editHolidays"); await p.waitForTimeout(250);
+  await p.locator('[data-inp="holRule"][data-v="blackfriday"]').check(); await p.waitForTimeout(250);
+  await layoutCheck(p, "holidays sheet");
+  await act("closeSheet");
+  ok("day after Thanksgiving added, every year", (await appText()).includes("12 every year"));
   await shot("16-settings", true);
   await layoutCheck(p, "settings");
   await act("editAccount", '[data-id]'); await p.waitForTimeout(200);

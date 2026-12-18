@@ -4,8 +4,10 @@ A phone-first expense tracker you install on your iPhone home screen. Sign in wi
 
 - **Home:** how much is *safe to spend* until your next payday, account balances, bills due this week, budgets, goals
 - **Calendar:** leftover money on every day, paydays and bills on their real dates
-- **Activity:** every transaction with search and filters, plus **Insights** (spending by category, income vs spending, 60-day forecast, top spending)
-- **Plan:** budgets, bills and subscriptions, savings goals, debt payoff, and a paycheck planner that moves paydays off weekends and holidays
+- **Activity:** every transaction with search and filters, a month **Summary** (what you kept, balance from the 1st to the last day, where it went vs last month, budgets, paychecks with the hours each one covers, bills, no-spend days), and **Insights** (spending by category, income vs spending, 60-day forecast, top spending)
+- **Plan:** budgets, bills and subscriptions, savings goals, debt payoff, and a paycheck planner that works out every check from the hours in its pay period and moves paydays off weekends and holidays
+- **Holidays** repeat every year on their own (federal holidays are on by default; add company days like the day after Thanksgiving)
+- Pick any emoji for a category, account, goal or debt
 - Multiple accounts (bank, Cash App, PayPal, savings, credit card) with transfers between them
 - Import your old tracker backup; export everything any time (backup file or spreadsheet)
 - Works offline; light and dark mode
@@ -88,28 +90,40 @@ Anyone else can do the same with their own Google account; they'll start with an
 ---
 
 ## Tips
-- **Safe to spend** = money in your spending accounts − bills due before your next paycheck − your cushion (Settings). Add your jobs in **Plan → Paychecks** so it knows when payday is.
+- **Safe to spend** = money in your spending accounts at the end of today − everything scheduled to leave them from tomorrow until the day before your next paycheck − your cushion (Settings). Only a **paycheck** counts as payday: a job from **Plan → Paychecks**, or income filed under the *Paycheck* category. A refund or side income doesn't end the count early, and money that isn't a paycheck isn't counted before it arrives.
+- **Paychecks:** for an hourly job paid twice a month, pick which hours each check pays (e.g. the 15th pays the 26th–10th, the last day pays the 11th–25th). Use **Work it out from a pay stub** with one regular check's before-tax and take-home amounts and every check comes out to the cent.
+- Adding, changing or deleting a repeating bill or job with dates in the past doesn't change today's balances (they match your bank). Only today onward changes.
 - Tap any **repeating** item on the calendar to change just that one (amount or date) or skip it.
-- **Settings → Holidays → Add US holidays** so paydays move to the business day before, like your payroll.
+- **Settings → Holidays**: federal holidays are on by default and repeat every year. Turn off any your payroll doesn't use, or turn on company days off.
 - **Settings → Back up everything** saves a file you can restore from on any device.
 
 ## Free-plan limits (plenty for personal use)
-Firestore Spark plan: 1 GB stored, 50,000 reads and 20,000 writes per day. Pocket stores each month's transactions in a single document, so opening the app reads roughly 20–40 documents, not thousands.
+Firestore Spark plan: 1 GB stored, 50,000 reads and 20,000 writes per day. Pocket stores each month's transactions in a single document, so opening the app reads one document per month you've tracked plus a handful of small ones (accounts, categories, bills, goals, debts). That's about 20–40 reads in the first year and grows by one per month (about 80 after five years), still far below the daily limit. After the first load, Firebase's on-device cache means only changes are downloaded.
 
 ## For developers
+Read **CLAUDE.md** first: it has the project rules, how things are calculated, and a dated changelog (update it in the same commit as any change).
 ```
-public/            the app (plain HTML/CSS/JS modules, no build step)
-  js/finance.js    all money/date math, no DOM, unit tested
-  js/store.js      Firebase (Google sign-in + Firestore) and an on-device demo store
-  js/app.js        screens and interactions
-  js/motion.js     iPhone gestures and spring animations
-  js/desktop.js    computer layout: detail pane, shortcuts, right-click menus, install
-  css/desktop.css  macOS-style layout (applies at 900px and wider)
-  js/charts.js     small SVG charts
-firestore.rules    database security rules
-tests/             unit tests + iPhone end-to-end tests (Playwright)
+public/              the app (plain HTML/CSS/JS modules, no build step)
+  js/finance.js      all money/date math (holidays, paydays, Safe to spend, month report), no DOM, unit tested
+  js/store.js        Firebase (Google sign-in + Firestore) and an on-device demo store
+  js/app.js          start-up and wiring: button/typing handlers (ACT / INP), keyboard, gestures
+  js/ui/core.js      shared state (S), helpers, money/date formatting, toast
+  js/ui/render.js    draws the current screen, sidebar and tab bar
+  js/ui/home.js · calendar.js · activity.js · summary.js · plan.js · settings.js · start.js   one file per screen
+  js/ui/parts.js     rows and cards used on several screens
+  js/ui/sheet.js     the bottom sheet / detail pane, pickers
+  js/ui/tx-form.js · repeat-form.js · plan-forms.js · setup-forms.js · backup.js   forms and import/export
+  js/ui/emoji.js     the emoji picker (big list + type any emoji)
+  js/motion.js       iPhone gestures and spring animations
+  js/desktop.js      computer layout: detail pane, shortcuts, right-click menus, install
+  css/desktop.css    macOS-style layout (applies at 900px and wider)
+  js/charts.js       small SVG charts
+firestore.rules      database security rules
+tests/               unit tests + iPhone/desktop end-to-end tests + a layout audit (Playwright)
 ```
 - Unit tests: `npm test`
-- Run locally: `cd public && python3 -m http.server 8765`, then open `http://localhost:8765/?demo=1`
-- End-to-end (needs Playwright): `node tests/e2e.mjs shots`, `node tests/e2e-firebase.mjs`, `node tests/e2e-motion.mjs` and `node tests/e2e-desktop.mjs`
+- Run locally: `cd public; python -m http.server 8765` (PowerShell) or `cd public && python3 -m http.server 8765` (Mac), then open `http://localhost:8765/?demo=1`
+- End-to-end (needs Playwright, site running on port 8765): `node tests/e2e.mjs shots`, `node tests/e2e-paycheck.mjs`, `node tests/e2e-dec2026.mjs`, `node tests/e2e-firebase.mjs`, `node tests/e2e-motion.mjs`, `node tests/e2e-desktop.mjs`
+- Layout audit on 4 iPhone sizes, light and dark (overlaps, clipped text, small tap targets): `node tests/ui-audit.mjs audit-shots`
+- When you add a file under `public/`, add it to the offline list in `public/sw.js` and bump `CACHE`.
 - Firebase SDK version is set in `public/js/store.js` (`FB_VER`).

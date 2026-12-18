@@ -248,3 +248,9 @@
 @media (prefers-color-scheme: dark) { :root.ios:not([data-theme="light"]) { --sheet-bg: rgba(28,28,30,.97); } }
 :root.ios[data-theme="dark"] { --sheet-bg: rgba(28,28,30,.97); }
 .ios .sheet { background: var(--sheet-bg); }
+
+/* Dec 2026: small money fields (hourly rate, goal amount, budgets, pay stub) use the 17pt body size like every
+   other iOS text field; only the main amount at the top of a form is large. (They were inheriting 34pt and got cut off.) */
+.ios .amtwrap.sm input { font-size: 17px; font-weight: 500; min-height: 50px; letter-spacing: 0; padding-left: 30px; }
+.ios .amtwrap.sm > span { font-size: 17px; font-weight: 400; }
+.ios .sumsplit small { white-space: normal; }

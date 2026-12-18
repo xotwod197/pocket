@@ -1,8 +1,9 @@
 // Offline support: the app shell is cached so Pocket opens without signal.
 // Code files are fetched fresh when online (network first) so updates show up right away.
 // Firebase handles offline data separately (it caches your data on the device).
-const CACHE = "pocket-v6";
+const CACHE = "pocket-v7";
 const SHELL = ["./", "index.html", "css/app.css", "css/ios.css", "css/motion.css", "css/desktop.css", "js/app.js", "js/motion.js", "js/desktop.js", "js/finance.js", "js/store.js", "js/charts.js", "js/firebase-config.js",
+  "js/ui/activity.js", "js/ui/backup.js", "js/ui/calendar.js", "js/ui/core.js", "js/ui/emoji.js", "js/ui/home.js", "js/ui/parts.js", "js/ui/plan-forms.js", "js/ui/plan.js", "js/ui/render.js", "js/ui/repeat-form.js", "js/ui/settings.js", "js/ui/setup-forms.js", "js/ui/sheet.js", "js/ui/start.js", "js/ui/summary.js", "js/ui/tx-form.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

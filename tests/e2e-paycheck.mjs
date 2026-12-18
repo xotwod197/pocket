@@ -19,7 +19,7 @@ await p.goto(BASE); await sleep(400);
 await tap('[data-act="demo"]');
 await p.fill('[data-inp="onbBal"][data-i="0"]', "1250");
 await tap('[data-act="onbDone"]'); await sleep(700);
-await tap('.avatar[data-act="tab"]'); await tap('[data-act="addUSHolidays"]'); await sleep(300);
+await tap('.avatar[data-act="tab"]'); await tap('[data-act="editHolidays"]'); await tap('[data-act="holPreset"][data-v="federal"]'); await tap('#sheet [data-act="closeSheet"]'); await sleep(300);
 await tap('.tb[data-v="plan"]'); await tap('[data-act="planSeg"][data-v="pay"]');
 await tap('[data-act="editJob"]'); await sleep(400);
 await p.fill("#jName", "West Coast Magnetics"); await p.fill("#jRate", "23"); await p.fill("#jHours", "40"); await p.fill("#jTax", "20");

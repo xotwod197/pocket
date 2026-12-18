@@ -42,6 +42,66 @@ export function shiftDate(ds, mode, holidays) {
   return cur;
 }
 
+/* ---------------- holidays ----------------
+ Holidays are worked out for any year, so the list never runs out.
+ settings.holidayRules = ["newyear", "mlk", ...] (keys below) + settings.holidays = extra one-off dates.
+ Federal holidays use the federal "observed" rule: Saturday → Friday before, Sunday → Monday after.
+ Company-only days (day after Thanksgiving, Christmas Eve, New Year's Eve) are skipped when they land on a weekend. */
+export const HOLIDAY_DEFS = [
+  { key: "newyear", name: "New Year's Day", federal: true },
+  { key: "mlk", name: "Martin Luther King Jr. Day", federal: true },
+  { key: "presidents", name: "Presidents' Day", federal: true },
+  { key: "memorial", name: "Memorial Day", federal: true },
+  { key: "juneteenth", name: "Juneteenth", federal: true },
+  { key: "independence", name: "Independence Day", federal: true },
+  { key: "labor", name: "Labor Day", federal: true },
+  { key: "columbus", name: "Columbus Day", federal: true },
+  { key: "veterans", name: "Veterans Day", federal: true },
+  { key: "thanksgiving", name: "Thanksgiving", federal: true },
+  { key: "blackfriday", name: "Day after Thanksgiving", federal: false },
+  { key: "christmaseve", name: "Christmas Eve", federal: false },
+  { key: "christmas", name: "Christmas Day", federal: true },
+  { key: "nye", name: "New Year's Eve", federal: false }
+];
+export const FEDERAL_HOLIDAYS = HOLIDAY_DEFS.filter((h) => h.federal).map((h) => h.key);
+// n-th weekday (w: 0=Sun) of a month; n = -1 means the last one
+export function nthWeekday(y, m, w, n) {
+  if (n < 0) { let d = daysInMonth(y, m); while (weekday(ymd(y, m, d)) !== w) d--; return ymd(y, m, d); }
+  let d = 1; while (weekday(ymd(y, m, d)) !== w) d++;
+  return ymd(y, m, d + (n - 1) * 7);
+}
+function observed(ds) { const w = weekday(ds); return w === 6 ? addDays(ds, -1) : w === 0 ? addDays(ds, 1) : ds; }
+function weekdayOnly(ds) { const w = weekday(ds); return w === 0 || w === 6 ? null : ds; }
+// the day a holiday is observed in the year it belongs to (New Year's Day of `y` can be observed Dec 31 of y-1)
+export function holidayDate(key, y) {
+  switch (key) {
+    case "newyear": return observed(ymd(y, 1, 1));
+    case "mlk": return nthWeekday(y, 1, 1, 3);
+    case "presidents": return nthWeekday(y, 2, 1, 3);
+    case "memorial": return nthWeekday(y, 5, 1, -1);
+    case "juneteenth": return observed(ymd(y, 6, 19));
+    case "independence": return observed(ymd(y, 7, 4));
+    case "labor": return nthWeekday(y, 9, 1, 1);
+    case "columbus": return nthWeekday(y, 10, 1, 2);
+    case "veterans": return observed(ymd(y, 11, 11));
+    case "thanksgiving": return nthWeekday(y, 11, 4, 4);
+    case "blackfriday": return addDays(nthWeekday(y, 11, 4, 4), 1);
+    case "christmaseve": return weekdayOnly(ymd(y, 12, 24));
+    case "christmas": return observed(ymd(y, 12, 25));
+    case "nye": return weekdayOnly(ymd(y, 12, 31));
+    default: return null;
+  }
+}
+// every chosen holiday that is observed inside calendar year y: [{ date, key, name }]
+export function holidaysInYear(y, keys = FEDERAL_HOLIDAYS) {
+  const out = [];
+  for (const k of keys) {
+    const def = HOLIDAY_DEFS.find((h) => h.key === k); if (!def) continue;
+    for (const yy of [y, y + 1]) { const ds = holidayDate(k, yy); if (ds && +ds.slice(0, 4) === y) out.push({ date: ds, key: k, name: def.name }); }
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
 /* ---------------- recurring rules ----------------
  rule = { id, label, amount, type: expense|income|transfer, accountId, toAccountId,
           categoryId, freq: daily|weekly|biweekly|semimonthly|monthly|yearly,
@@ -159,7 +219,26 @@ export function expandRule(rule, from, to, holidays) {
 
 /* ---------------- items & balances ---------------- */
 // state = { accounts, transactions, rules, categories, settings:{holidays:[]}, goals, debts }
-export function holidaySet(state) { return new Set((state.settings && state.settings.holidays) || []); }
+// All holiday dates: the chosen yearly holidays (every year 2000–2100) plus any extra dates. Cached, it's called a lot.
+const HOL_CACHE = new Map();
+export function holidaySet(state) {
+  const s = (state && state.settings) || {};
+  // never chosen yet → the federal (bank) holidays, so paydays move off them out of the box
+  const keys = Array.isArray(s.holidayRules) ? s.holidayRules : FEDERAL_HOLIDAYS, extra = Array.isArray(s.holidays) ? s.holidays : [];
+  const ck = keys.join(",") + "|" + extra.join(",");
+  if (HOL_CACHE.has(ck)) return HOL_CACHE.get(ck);
+  const set = new Set(extra);
+  if (keys.length) for (let y = 2000; y <= 2100; y++) for (const h of holidaysInYear(y, keys)) set.add(h.date);
+  if (HOL_CACHE.size > 20) HOL_CACHE.clear();
+  HOL_CACHE.set(ck, set);
+  return set;
+}
+// name of the holiday on a date, if it's one of the chosen yearly holidays
+export function holidayName(state, ds) {
+  const s = (state && state.settings) || {}, keys = Array.isArray(s.holidayRules) ? s.holidayRules : FEDERAL_HOLIDAYS;
+  const h = holidaysInYear(+ds.slice(0, 4), keys).find((x) => x.date === ds);
+  return h ? h.name : null;
+}
 
 export function buildItems(state, from, to) {
   const hs = holidaySet(state);
@@ -230,6 +309,15 @@ export function accountBalances(state, date) {
   return out;
 }
 
+// How much each account's balance at the end of `today` moves between two versions of the data.
+// Used when a repeating item is added, changed or deleted with dates in the past: today's balance was typed
+// in from the bank, so those past dates must not change it (the account's starting balance absorbs the difference).
+export function balanceShift(before, after, today) {
+  const a = accountBalances(before, today), b = accountBalances(after, today), out = {};
+  for (const id in b) { const d = round2((b[id] || 0) - (a[id] || 0)); if (Math.abs(d) > 0.004) out[id] = d; }
+  return out;
+}
+
 /* ---------------- summaries ---------------- */
 export function summarize(items, accSet) {
   let income = 0, expense = 0;
@@ -246,6 +334,51 @@ export function summarize(items, accSet) {
 export function monthSummary(state, y, m, accSet) {
   const from = ymd(y, m, 1), to = ymd(y, m, daysInMonth(y, m));
   return summarize(buildItems(state, from, to), accSet);
+}
+
+/* ---------------- month in review ----------------
+ Everything the Summary screen shows for one month. For the current month, "so far" is through today
+ and anything still scheduled is reported separately, so finished and expected money never mix. */
+export function monthReport(state, y, m, today) {
+  const from = ymd(y, m, 1), to = ymd(y, m, daysInMonth(y, m));
+  const pm = m === 1 ? [y - 1, 12] : [y, m - 1];
+  const status = to < today ? "past" : from > today ? "future" : "current";
+  const asOf = status === "current" ? today : to;
+  const items = buildItems(state, from, to);
+  const done = items.filter((i) => i.date <= asOf), ahead = items.filter((i) => i.date > asOf);
+  const all = summarize(items, null), sofar = summarize(done, null), rest = summarize(ahead, null);
+  const prev = summarize(buildItems(state, ymd(pm[0], pm[1], 1), ymd(pm[0], pm[1], daysInMonth(pm[0], pm[1]))), null);
+  const spend = spendAccounts(state);
+  const savings = new Set((state.accounts || []).filter((a) => a.type === "savings").map((a) => a.id));
+  let toSavings = 0;
+  for (const i of items) if (i.type === "transfer") toSavings += (savings.has(i.toAccountId) ? i.amount : 0) - (savings.has(i.accountId) ? i.amount : 0);
+  const cats = Object.entries(all.byCat).map(([id, v]) => ({ id, amount: round2(v), prev: round2(prev.byCat[id] || 0), share: all.expense ? v / all.expense : 0 }))
+    .sort((a, b) => b.amount - a.amount);
+  const byLabel = {}, catName = new Map((state.categories || []).map((c) => [c.id, c.name]));
+  for (const i of items) if (i.type === "expense") { const k = String(i.label || "").trim() || (catName.get(i.categoryId) || "Other"); const b = (byLabel[k] = byLabel[k] || { label: k, n: 0, amount: 0, categoryId: i.categoryId }); b.n++; b.amount = round2(b.amount + i.amount); }
+  const spendDays = new Set(done.filter((i) => i.type === "expense").map((i) => i.date));
+  const daysCounted = dayNum(asOf) - dayNum(from) + 1;
+  const sb = balanceSeries(state, spend, addDays(from, -1), to), ab = balanceSeries(state, null, addDays(from, -1), to);
+  return {
+    y, m, from, to, status, asOf, daysCounted, daysInMonth: daysInMonth(y, m),
+    income: all.income, expense: all.expense, net: all.net,
+    sofar: { income: sofar.income, expense: sofar.expense, net: sofar.net },
+    ahead: { income: rest.income, expense: rest.expense },
+    prev: { y: pm[0], m: pm[1], income: prev.income, expense: prev.expense, net: prev.net },
+    savingsRate: all.income ? all.net / all.income : null,
+    toSavings: round2(toSavings),
+    categories: cats,
+    paychecks: items.filter(isPaycheck),
+    bills: items.filter((i) => i.type === "expense" && i.virtual),
+    top: Object.values(byLabel).sort((a, b) => b.amount - a.amount).slice(0, 5),
+    biggest: items.filter((i) => i.type === "expense").sort((a, b) => b.amount - a.amount)[0] || null,
+    noSpendDays: Math.max(0, daysCounted - spendDays.size),
+    avgPerDay: round2(sofar.expense / Math.max(1, daysCounted)),
+    spending: { start: sb[addDays(from, -1)], end: sb[to] },
+    total: { start: ab[addDays(from, -1)], end: ab[to] },
+    budgets: budgetStatus(state, y, m, today),
+    count: items.length
+  };
 }
 
 /* ---------------- budgets ---------------- */
@@ -274,6 +407,16 @@ export function spendAccounts(state) {
   return new Set(ids);
 }
 
+// A payday is a paycheck: a job's scheduled check (kind "paycheck") or income filed under the Paycheck category.
+// Other income (refunds, side money, Cash App payments) is not a payday.
+export function isPaycheck(it) {
+  return it.type === "income" && (it.kind === "paycheck" || it.categoryId === "income");
+}
+
+// Safe to spend = what's in your spending accounts at the end of today
+//               − everything leaving them from tomorrow until the day before your next payday
+//               − your cushion.
+// Money expected in before payday that isn't a paycheck is NOT counted (it might not show up).
 export function safeToSpend(state, today, opts = {}) {
   const accSet = opts.accSet || spendAccounts(state);
   const horizon = addDays(today, 62);
@@ -281,11 +424,9 @@ export function safeToSpend(state, today, opts = {}) {
   const balance = balanceAsOf(state, accSet, today) || 0;
   let payday = null, paydayAmount = 0;
   for (const it of items) {
-    if (it.type === "income" && accSet.has(it.accountId) && (it.kind === "paycheck" || it.categoryId === "income" || !opts.paycheckOnly)) {
-      payday = it.date; break;
-    }
+    if (isPaycheck(it) && accSet.has(it.accountId)) { payday = it.date; break; }
   }
-  if (payday) for (const it of items) if (it.date === payday && it.type === "income" && accSet.has(it.accountId)) paydayAmount += it.amount;
+  if (payday) for (const it of items) if (it.date === payday && isPaycheck(it) && accSet.has(it.accountId)) paydayAmount += it.amount;
   const until = payday ? addDays(payday, -1) : addDays(today, 30);
   let upcoming = 0;
   const bills = [];
@@ -371,6 +512,13 @@ export function paycheckEstimate({ hourly, hoursPerWeek, freq, taxPct, salary })
   const gross = annual / n;
   const net = gross * (1 - (Number(taxPct) || 0) / 100);
   return { annual: round2(annual), gross: round2(gross), net: round2(net), perMonth: round2(net * n / 12) };
+}
+
+// taxes & deductions % from one real pay stub (kept precise so the same hours give the same take-home to the cent)
+export function taxFromStub(gross, net) {
+  const g = Number(gross), n = Number(net);
+  if (!(g > 0) || !(n > 0) || n > g) return null;
+  return Math.round((1 - n / g) * 100 * 10000) / 10000;
 }
 
 /* ---------------- insights helpers ---------------- */

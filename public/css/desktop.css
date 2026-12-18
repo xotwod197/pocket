@@ -88,6 +88,8 @@
 .desk.ios .fg input, .desk.ios .fg select, .desk.ios .fg textarea { font-size: 14px; min-height: 38px; border-radius: 9px; }
 .desk.ios .fg > label, .desk.ios .fg > .lab { font-size: 11px; }
 .desk.ios .amtwrap input { font-size: 30px; min-height: 56px; }
+.desk.ios .amtwrap.sm input { font-size: 14px; font-weight: 500; min-height: 38px; padding-left: 24px; }   /* small money fields match the other macOS fields */
+.desk.ios .amtwrap.sm > span { font-size: 14px; left: 11px; }
 .desk.ios .bigbtn { min-height: 40px; font-size: 14px; }
 .desk.ios .card, .desk.ios .tile, .desk.ios .acct { border-radius: 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.05); }
 .desk .day { min-height: 66px; }
